@@ -110,10 +110,12 @@
 
     .btn:hover { transform: translateY(-1px); }
     .btn:active { transform: translateY(0); }
+
     .btn-primary {
       background: linear-gradient(135deg, var(--primary), var(--primary-2));
       box-shadow: 0 12px 30px rgba(91, 140, 255, 0.32);
     }
+
     .btn-secondary {
       background: rgba(255,255,255,0.07);
       border: 1px solid var(--line);
@@ -319,6 +321,14 @@
       font-family: inherit;
       outline: none;
       font-size: 14px;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+    }
+
+    .select option {
+      background: #14213d;
+      color: #eaf1ff;
     }
 
     .input::placeholder { color: #8ea4cf; }
@@ -867,13 +877,13 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
-        apiKey: "AIzaSyBMQxXiPUuWExwt_GaACWEmieL3EJqe3AM",
-        authDomain: "attendtrack-894af.firebaseapp.com",
-        projectId: "attendtrack-894af",
-        storageBucket: "attendtrack-894af.firebasestorage.app",
-        messagingSenderId: "4920244079",
-        appId: "1:4920244079:web:db5b9a2d3cc8b44136da9a",
-    };
+      apiKey: "AIzaSyBMQxXiPUuWExwt_GaACWEmieL3EJqe3AM",
+      authDomain: "attendtrack-894af.firebaseapp.com",
+      projectId: "attendtrack-894af",
+      storageBucket: "attendtrack-894af.firebasestorage.app",
+      messagingSenderId: "4920244079",
+      appId: "1:4920244079:web:db5b9a2d3cc8b44136da9a",
+  };
 
     const COLLECTION_NAME = "absences";
 
@@ -1068,8 +1078,6 @@
             generation: item.generation,
             dates: [],
             reasons: [],
-            latestDate: item.absenceDate,
-            latestReason: item.reason,
             recordCount: 0
           });
         }
@@ -1078,11 +1086,6 @@
         row.dates.push(item.absenceDate);
         row.reasons.push(item.reason);
         row.recordCount += 1;
-
-        if (!row.latestDate || item.absenceDate > row.latestDate) {
-          row.latestDate = item.absenceDate;
-          row.latestReason = item.reason;
-        }
       });
 
       return Array.from(map.values())
@@ -1258,9 +1261,9 @@
 
       const csv = rows
         .map(r => r.map(cell => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(","))
-        .join("\n");
+        .join("\\n");
 
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
