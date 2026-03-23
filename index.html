@@ -110,6 +110,7 @@
 
     .btn:hover { transform: translateY(-1px); }
     .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
     .btn-primary {
       background: linear-gradient(135deg, var(--primary), var(--primary-2));
@@ -120,6 +121,12 @@
       background: rgba(255,255,255,0.07);
       border: 1px solid var(--line);
       color: var(--text);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, var(--danger), #ff4b5c);
+      box-shadow: 0 12px 30px rgba(255, 105, 120, 0.32);
+      color: white;
     }
 
     .hero-grid {
@@ -362,6 +369,7 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
 
     .table-wrap {
@@ -409,6 +417,19 @@
 
     tbody tr:hover {
       background: rgba(255,255,255,0.03);
+    }
+
+    /* Checkbox Styling */
+    .cb-cell {
+      text-align: center;
+      vertical-align: middle;
+      width: 40px;
+    }
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--danger);
     }
 
     .student-name {
@@ -566,6 +587,8 @@
       .filters-card,
       .foot-note,
       .toolbar .badge-group,
+      .col-checkbox,
+      #deleteSelectedBtn,
       #loadSampleBtn,
       #refreshBtn,
       #printBtn,
@@ -679,7 +702,7 @@
         <div class="brand-badge">A</div>
         <div class="brand-title">
           <h1>Admin Absence Dashboard</h1>
-          <p>ប្រព័ន្ធគ្រប់គ្រងវត្តមាន/អវត្តមាន ពិនិត្យតាមថ្ងៃ ស្វែងរកឈ្មោះ និងបោះពុម្ពរបាយការណ៍ PDF បានស្អាត</p>
+          <p>ប្រព័ន្ធគ្រប់គ្រងវត្តមាន/អវត្តមាន ពិនិត្យតាមថ្ងៃ ស្វែងរកឈ្មោះ លុបទិន្នន័យ និងបោះពុម្ពរបាយការណ៍ PDF បានស្អាត</p>
         </div>
       </div>
       <div class="top-actions">
@@ -699,7 +722,7 @@
             <p>
               ទាញទិន្នន័យពី Firebase Firestore collection <strong>absences</strong>
               បង្ហាញឈ្មោះ ភេទ ក្រុម/ថ្នាក់ ជំនាន់ ថ្ងៃឈប់ និងមូលហេតុ។
-              មាន filter ចាប់ពីថ្ងៃណាដល់ថ្ងៃណា, search name, summary card និង Print PDF បានស្អាត។
+              មាន filter ចាប់ពីថ្ងៃណាដល់ថ្ងៃណា, search name, លុបឈ្មោះ និង Print PDF។
             </p>
           </div>
           <div class="status-chip" id="firebaseStatus">● Firebase not connected</div>
@@ -830,6 +853,9 @@
           </div>
         </div>
         <div class="badge-group">
+          <button class="btn btn-danger" id="deleteSelectedBtn" style="display: none; padding: 8px 14px; font-size: 13px;">
+            🗑️ លុបទិន្នន័យអ្នកដែលជ្រើសរើស (0)
+          </button>
           <span class="pill">Modern Dashboard</span>
           <span class="pill">Grouped by Name</span>
           <span class="pill">PDF Ready</span>
@@ -840,7 +866,10 @@
         <table>
           <thead>
             <tr>
-              <th style="width: 42%;">ឈ្មោះ / ថ្ងៃឈប់</th>
+              <th class="col-checkbox" style="width: 4%; text-align: center;">
+                <input type="checkbox" id="selectAllCb" title="ជ្រើសរើសទាំងអស់" />
+              </th>
+              <th style="width: 38%;">ឈ្មោះ / ថ្ងៃឈប់</th>
               <th style="width: 10%;">ភេទ</th>
               <th style="width: 14%;">ក្រុម/ថ្នាក់</th>
               <th style="width: 12%;">ជំនាន់</th>
@@ -850,7 +879,7 @@
           </thead>
           <tbody id="tableBody">
             <tr>
-              <td colspan="6" class="loading-state">សូមភ្ជាប់ Firebase config របស់អ្នក រួចចុច Refresh Data</td>
+              <td colspan="7" class="loading-state">សូមភ្ជាប់ Firebase config របស់អ្នក រួចចុច Refresh Data</td>
             </tr>
           </tbody>
         </table>
@@ -873,7 +902,9 @@
       collection,
       getDocs,
       query,
-      orderBy
+      orderBy,
+      writeBatch,
+      doc
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -883,7 +914,7 @@
       storageBucket: "attendtrack-894af.firebasestorage.app",
       messagingSenderId: "4920244079",
       appId: "1:4920244079:web:db5b9a2d3cc8b44136da9a",
-  };
+    };
 
     const COLLECTION_NAME = "absences";
 
@@ -894,6 +925,8 @@
     let groupedRows = [];
     let printOnlyMinCount = 0;
     let isFirebaseReady = false;
+    let currentDataMode = "firebase"; // 'firebase' ឬ 'sample'
+    let selectedRowKeys = new Set(); // ស្តុក key របស់សិស្សដែលបានជ្រើសរើសដើម្បីលុប
 
     const els = {
       tableBody: document.getElementById("tableBody"),
@@ -920,7 +953,9 @@
       exportCsvBtn: document.getElementById("exportCsvBtn"),
       printDateRange: document.getElementById("printDateRange"),
       printGeneratedAt: document.getElementById("printGeneratedAt"),
-      printMin3Btn: document.getElementById("printMin3Btn")
+      printMin3Btn: document.getElementById("printMin3Btn"),
+      deleteSelectedBtn: document.getElementById("deleteSelectedBtn"),
+      selectAllCb: document.getElementById("selectAllCb")
     };
 
     const sampleData = [
@@ -1002,7 +1037,6 @@
       if (!isFirebaseReady || !db) {
         throw new Error("Firebase is not ready. Please add your firebaseConfig first.");
       }
-
       const ref = collection(db, COLLECTION_NAME);
       const q = query(ref, orderBy("absenceDate", "desc"));
       const snapshot = await getDocs(q);
@@ -1071,6 +1105,7 @@
         const key = `${item.name}__${item.className}__${item.generation}`;
         if (!map.has(key)) {
           map.set(key, {
+            key: key,
             name: item.name,
             gender: item.gender,
             group: item.group,
@@ -1078,6 +1113,7 @@
             generation: item.generation,
             dates: [],
             reasons: [],
+            docIds: [], // ទុកស្តុក Document IDs សម្រាប់យកទៅលុប
             recordCount: 0
           });
         }
@@ -1085,6 +1121,7 @@
         const row = map.get(key);
         row.dates.push(item.absenceDate);
         row.reasons.push(item.reason);
+        row.docIds.push(item.id);
         row.recordCount += 1;
       });
 
@@ -1136,17 +1173,22 @@
       if (!rowsToRender.length) {
         els.tableBody.innerHTML = `
           <tr>
-            <td colspan="6" class="empty-state">មិនមានទិន្នន័យត្រូវនឹងលក្ខខណ្ឌស្វែងរកទេ</td>
+            <td colspan="7" class="empty-state">មិនមានទិន្នន័យត្រូវនឹងលក្ខខណ្ឌស្វែងរកទេ</td>
           </tr>
         `;
+        bindCheckboxEvents(); // Clear any cb listeners
         return;
       }
 
       els.tableBody.innerHTML = rowsToRender.map((row) => {
         const initials = row.name?.trim()?.charAt(0) || "A";
+        const isChecked = selectedRowKeys.has(row.key) ? "checked" : "";
 
         return `
           <tr>
+            <td class="cb-cell col-checkbox">
+              <input type="checkbox" class="row-checkbox" data-key="${row.key}" ${isChecked} />
+            </td>
             <td>
               <div class="student-name">
                 <div class="avatar screen-only">${escapeHtml(initials)}</div>
@@ -1177,7 +1219,112 @@
           </tr>
         `;
       }).join("");
+
+      bindCheckboxEvents();
     }
+
+    // -- ចាប់ផ្តើមមុខងារ Delete & Checkbox --
+    function bindCheckboxEvents() {
+      const checkboxes = document.querySelectorAll(".row-checkbox");
+      checkboxes.forEach(cb => {
+        cb.addEventListener("change", (e) => {
+          const key = e.target.getAttribute("data-key");
+          if (e.target.checked) selectedRowKeys.add(key);
+          else selectedRowKeys.delete(key);
+          updateDeleteBtnState();
+          
+          // Update Select All Checkbox state
+          els.selectAllCb.checked = checkboxes.length > 0 && Array.from(checkboxes).every(c => c.checked);
+        });
+      });
+
+      // Reset Select All state when render
+      els.selectAllCb.checked = checkboxes.length > 0 && Array.from(checkboxes).every(c => c.checked);
+      updateDeleteBtnState();
+    }
+
+    els.selectAllCb.addEventListener("change", (e) => {
+      const isChecked = e.target.checked;
+      const checkboxes = document.querySelectorAll(".row-checkbox");
+      checkboxes.forEach(cb => {
+        cb.checked = isChecked;
+        const key = cb.getAttribute("data-key");
+        if (isChecked) selectedRowKeys.add(key);
+        else selectedRowKeys.delete(key);
+      });
+      updateDeleteBtnState();
+    });
+
+    function updateDeleteBtnState() {
+      const count = selectedRowKeys.size;
+      if (count > 0) {
+        els.deleteSelectedBtn.style.display = "inline-flex";
+        els.deleteSelectedBtn.innerHTML = `🗑️ លុបទិន្នន័យអ្នកដែលជ្រើសរើស (${count})`;
+      } else {
+        els.deleteSelectedBtn.style.display = "none";
+      }
+    }
+
+    els.deleteSelectedBtn.addEventListener("click", async () => {
+      if (selectedRowKeys.size === 0) return;
+      
+      const confirmMsg = `តើអ្នកពិតជាចង់លុបទិន្នន័យសិស្សចំនួន ${selectedRowKeys.size} នាក់នេះមែនទេ?\n\nបញ្ជាក់៖ កំណត់ត្រាអវត្តមានរបស់ពួកគេគ្រប់ថ្ងៃទាំងអស់ នឹងត្រូវលុបចោលទាំងស្រុងពីប្រព័ន្ធ។`;
+      if (!confirm(confirmMsg)) return;
+
+      try {
+        els.deleteSelectedBtn.innerHTML = "កំពុងលុប...";
+        els.deleteSelectedBtn.disabled = true;
+
+        let idsToDelete = [];
+        groupedRows.forEach(row => {
+          if (selectedRowKeys.has(row.key)) {
+            idsToDelete.push(...row.docIds);
+          }
+        });
+
+        if (currentDataMode === "firebase" && isFirebaseReady) {
+          // បំបែកការលុបម្តង 500 records ដើម្បីចៀសវាង Firebase Limit Batch
+          const chunks = [];
+          for (let i = 0; i < idsToDelete.length; i += 500) {
+            chunks.push(idsToDelete.slice(i, i + 500));
+          }
+
+          for (const chunk of chunks) {
+            const batch = writeBatch(db);
+            chunk.forEach(id => {
+              const ref = doc(db, COLLECTION_NAME, id);
+              batch.delete(ref);
+            });
+            await batch.commit();
+          }
+        } else {
+          // លុបសម្រាប់តែ Demo Mode (Locally)
+          rawRecords = rawRecords.filter(r => !idsToDelete.includes(r.id));
+        }
+
+        // Reset state
+        selectedRowKeys.clear();
+        els.selectAllCb.checked = false;
+        els.deleteSelectedBtn.disabled = false;
+        updateDeleteBtnState();
+
+        // Refresh Data
+        if (currentDataMode === "firebase") {
+          await loadData("firebase");
+        } else {
+          applyFilters();
+        }
+        
+        alert("លុបទិន្នន័យបានជោគជ័យ!");
+
+      } catch (error) {
+        console.error("Delete error:", error);
+        alert("មានបញ្ហាក្នុងការលុបទិន្នន័យ: " + error.message);
+        els.deleteSelectedBtn.disabled = false;
+        updateDeleteBtnState();
+      }
+    });
+    // -- បញ្ចប់មុខងារ Delete & Checkbox --
 
     function escapeHtml(value) {
       return String(value ?? "")
@@ -1197,7 +1344,8 @@
     }
 
     async function loadData(mode = "firebase") {
-      els.tableBody.innerHTML = `<tr><td colspan="6" class="loading-state">កំពុងទាញទិន្នន័យ...</td></tr>`;
+      currentDataMode = mode;
+      els.tableBody.innerHTML = `<tr><td colspan="7" class="loading-state">កំពុងទាញទិន្នន័យ...</td></tr>`;
 
       try {
         if (mode === "sample") {
@@ -1210,12 +1358,13 @@
 
         rawRecords.sort((a, b) => (b.absenceDate || "").localeCompare(a.absenceDate || ""));
         fillSelectOptions(rawRecords);
+        selectedRowKeys.clear(); // clear check history on load
         applyFilters();
       } catch (error) {
         console.error(error);
         els.tableBody.innerHTML = `
           <tr>
-            <td colspan="6" class="empty-state">
+            <td colspan="7" class="empty-state">
               មិនអាចទាញទិន្នន័យបានទេ។<br />
               <span style="color:#ffc4cc;">${escapeHtml(error.message || "Unknown error")}</span>
             </td>
@@ -1261,9 +1410,9 @@
 
       const csv = rows
         .map(r => r.map(cell => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(","))
-        .join("\\n");
+        .join("\n");
 
-      const blob = new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
